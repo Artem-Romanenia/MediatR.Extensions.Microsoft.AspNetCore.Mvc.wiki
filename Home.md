@@ -140,7 +140,7 @@ public class GenericApiController<TRequest, TResponse> : MediatrMvcGenericContro
 }
 ```
 
-Once you're done with your extended generic controller, you will have to provide its type to `MvcOptions.AddMediatrMvcConvention()` call:
+Once you're done with your extended generic controller, you will have to provide its type to `IMvcBuilder.AddMediatrMvcGenericController(services)` call:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
