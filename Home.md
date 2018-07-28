@@ -1,0 +1,185 @@
+**MediatR.Extensions.Microsoft.AspNetCore.Mvc** is the extension that marries MediatR to ASP.NET Core in a way that keeps MediatR totally agnostic of how it is being used.
+
+Easily configurable, it wraps each MediatR request/handler in a constructed generic controller and provides several flexibility points.
+
+# Getting Started
+
+Add NuGet package to your ASP.NET Core project first:
+
+`//TODO: Add nuget install command`
+
+All configuration happens in your `Startup.ConfigureServices(IServiceCollection services)` method:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc();
+}
+```
+
+To add generic controller, from which all concrete controllers for all MediatR requests will be constructed,
+use `IMvcBuilder.AddMediatrMvcGenericController(services)`:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc().AddMediatrMvcGenericController(services);
+}
+```
+
+Note that you pass `services` to `AddMediatrMvcGenericController()`, it is because MediatR.Extensions.Microsoft.AspNetCore.Mvc relies on you to register all necessary RequestHandlers first. It then takes every service of type IRequestHandler<,> and registers dedicated controller in ASP.NET Core ApplicationPartManager for it.
+
+The second thing you need to do is to register the default MediatR Mvc convention, which will give somewhat acceptable endpoint Urls, with an `MvcOptions.AddMediatrMvcConvention()` call:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc(o => o.AddMediatrMvcConvention()).AddMediatrMvcGenericController(services);
+}
+```
+
+Given that you're using default ASP.NET Core route, and one of your requests is called GetTopTenBooks, your default url to this request will be `http://app.com/GetTopTenBooks`
+
+# Http Method Constraints
+
+Exposing your set of MediatR requests/handlers to Web, it's natural to want to constraint Queries to `GET`, and Commands to `POST` http requests.
+
+With MediatR.Extensions.Microsoft.AspNetCore.Mvc it can be done by providing `classifyRequestType` callback to `MvcOptions.AddMediatrMvcConvention()` call:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc(o => o.AddMediatrMvcConvention(requestType => ...)).AddMediatrMvcGenericController(services);
+}
+```
+
+This callback accepts `Type` of MediatR request and returns `RequestType` enum value. The classification, for example, can be done based on request naming convention, request namespace, or intermediate interfaces or classes in your request class hierarchy:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc(o => o.AddMediatrMvcConvention(ClassifyRequestType))
+        .AddMediatrMvcGenericController(services));
+}
+
+private RequestType ClassifyRequestType(Type requestType)
+{
+    if (requestType.Namespace.EndsWith("Queries"))
+        return RequestType.Query;
+    else if (requestType.Namespace.EndsWith("Commands"))
+        return RequestType.Command;
+
+    throw new Exception("That's not supposed to be there!");
+}
+```
+
+Given that, MediatR Mvc convention will add appropriate `HttpMethodActionConstraint` to every action of each Mediatr Mvc controller.
+
+# Generic Controller extension
+
+Basic generic controller for MediatR is very simple:
+
+```csharp
+public class MediatrMvcGenericController<TRequest, TResponse> : Controller where TRequest : IRequest<TResponse>
+{
+    private readonly IMediator _mediator;
+
+    public MediatrMvcGenericController(IMediator mediator)
+    {
+        _mediator = mediator;
+    }
+
+    public virtual async Task<IActionResult> Index(TRequest request)
+    {
+        var response = await _mediator.Send(request);
+
+        return Json(response);
+    }
+}
+```
+
+Inheriting this class provides many extension points:
+
+```csharp
+[Route("api/[controller]")]
+[AllowAnonymous]
+public class GenericApiController<TRequest, TResponse> : MediatrMvcGenericController<TRequest, TResponse> where TRequest : IRequest<TResponse>
+{
+    public GenericApiController(IMediator mediator) : base(mediator)
+    { }
+
+    public override async Task<IActionResult> Index(TRequest request)
+    {
+        if (request == null)
+            //Handle empty request
+
+        return await base.Index(request);
+    }
+
+    public override void OnActionExecuting(ActionExecutingContext context)
+    {
+        //Do stuff
+        base.OnActionExecuting(context);
+    }
+
+    public override void OnActionExecuted(ActionExecutedContext context)
+    {
+        //Do other stuff
+        base.OnActionExecuted(context);
+    }
+}
+```
+
+Once you're done with your extended generic controller, you will have to provide its type to `MvcOptions.AddMediatrMvcConvention()` call:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc(o => o.AddMediatrMvcConvention(ClassifyRequestType))
+        .AddMediatrMvcGenericController(services, typeof(GenericApiController<,>)));
+}
+```
+
+You can go further than that and pass `provideGenericControllerType` callback instead of just type:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc(o => o.AddMediatrMvcConvention(ClassifyRequestType))
+        .AddMediatrMvcGenericController(services, ProvideGenericControllerType));
+}
+
+private RequestType ClassifyRequestType(Type requestType)
+{
+    if (requestType.Namespace.EndsWith("Queries"))
+        return RequestType.Query;
+    else if (requestType.Namespace.EndsWith("Commands"))
+        return RequestType.Command;
+
+    throw new Exception("That's not supposed to be there!");
+}
+
+private Type ProvideGenericControllerType(Type requestType)
+{
+    if (requestType.Namespace.EndsWith("Queries"))
+        return typeof(GenericApiGetController<,>);
+    else if (requestType.Namespace.EndsWith("Commands"))
+        return typeof(GenericApiPostController<,>);
+
+    throw new Exception("That's not supposed to be there!");
+}
+```
