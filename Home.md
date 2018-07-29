@@ -1,6 +1,6 @@
 **MediatR.Extensions.Microsoft.AspNetCore.Mvc** is the extension that marries MediatR to ASP.NET Core in a way that keeps MediatR totally agnostic of how it is being used.
 
-Easily configurable, it wraps each MediatR request/handler in a constructed generic controller and provides several flexibility points.
+Easily configurable, it wraps each MediatR request in a constructed generic controller and provides several flexibility points.
 
 # Getting Started
 
@@ -20,7 +20,7 @@ public void ConfigureServices(IServiceCollection services)
 ```
 
 To add generic controller, from which all concrete controllers for all MediatR requests will be constructed,
-use `IMvcBuilder.AddMediatrMvcGenericController(services)`:
+use `IMvcBuilder.AddMediatrMvcGenericController()` method:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
@@ -31,7 +31,7 @@ public void ConfigureServices(IServiceCollection services)
 }
 ```
 
-Note that you pass `services` to `AddMediatrMvcGenericController()`, it is because MediatR.Extensions.Microsoft.AspNetCore.Mvc relies on you to register all necessary RequestHandlers first. It then takes every service of type IRequestHandler<,> and registers dedicated controller in ASP.NET Core ApplicationPartManager for it.
+Note that you pass `services` to `AddMediatrMvcGenericController()`, it is because MediatR.Extensions.Microsoft.AspNetCore.Mvc relies on you to register all necessary RequestHandlers first. It then takes every service of type IRequestHandler<,> from `IServiceCollection` and registers dedicated controller in ASP.NET Core ApplicationPartManager for it.
 
 The second thing you need to do is to register the default MediatR Mvc convention, which will give somewhat acceptable endpoint Urls, with an `MvcOptions.AddMediatrMvcConvention()` call:
 
@@ -44,22 +44,31 @@ public void ConfigureServices(IServiceCollection services)
 }
 ```
 
-Given that you're using default ASP.NET Core route, and one of your requests is called GetTopTenBooks, your default url to this request will be `http://app.com/GetTopTenBooks`
+Given that you're using default ASP.NET Core route, and one of your requests is called GetTopTenBooks, your default url to this request endpoint will be `http://[baseurl]/GetTopTenBooks`
 
-# Http Method Constraints
+# Controller Name
 
-Exposing your set of MediatR requests/handlers to Web, it's natural to want to constraint Queries to `GET`, and Commands to `POST` http requests.
-
-With MediatR.Extensions.Microsoft.AspNetCore.Mvc it can be done by providing `classifyRequestType` callback to `MvcOptions.AddMediatrMvcConvention()` call:
+If you don't want your controllers to be named directly after requests they wrap, you can pass `provideControllerName` callback to `MvcOptions.AddMediatrMvcConvention()` call:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
 {
     services.AddMediatR();
 
-    services.AddMvc(o => o.AddMediatrMvcConvention(requestType => ...)).AddMediatrMvcGenericController(services);
+    services.AddMvc(o => o.AddMediatrMvcConvention(ProvideControllerName)).AddMediatrMvcGenericController(services);
+}
+
+private string ProvideControllerName(Type requestType)
+{
+    return requestType.Name.Replace("Request", string.Empty);
 }
 ```
+
+# Http Method Constraints
+
+Exposing your set of MediatR requests to Web, it's natural to want to constraint Queries to `GET`, and Commands to `POST` http requests.
+
+With MediatR.Extensions.Microsoft.AspNetCore.Mvc it can be done by providing `classifyRequestType` callback to `MvcOptions.AddMediatrMvcConvention()` call.
 
 This callback accepts `Type` of MediatR request and returns `RequestType` enum value. The classification, for example, can be done based on request naming convention, request namespace, or intermediate interfaces or classes in your request class hierarchy:
 
@@ -140,14 +149,14 @@ public class GenericApiController<TRequest, TResponse> : MediatrMvcGenericContro
 }
 ```
 
-Once you're done with your extended generic controller, you will have to provide its type to `IMvcBuilder.AddMediatrMvcGenericController(services)` call:
+Once you're done with your extended generic controller, you will have to provide its type to `IMvcBuilder.AddMediatrMvcGenericController()` call:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
 {
     services.AddMediatR();
 
-    services.AddMvc(o => o.AddMediatrMvcConvention(ClassifyRequestType))
+    services.AddMvc(o => o.AddMediatrMvcConvention())
         .AddMediatrMvcGenericController(services, typeof(GenericApiController<,>)));
 }
 ```
@@ -159,18 +168,8 @@ public void ConfigureServices(IServiceCollection services)
 {
     services.AddMediatR();
 
-    services.AddMvc(o => o.AddMediatrMvcConvention(ClassifyRequestType))
+    services.AddMvc(o => o.AddMediatrMvcConvention())
         .AddMediatrMvcGenericController(services, ProvideGenericControllerType));
-}
-
-private RequestType ClassifyRequestType(Type requestType)
-{
-    if (requestType.Namespace.EndsWith("Queries"))
-        return RequestType.Query;
-    else if (requestType.Namespace.EndsWith("Commands"))
-        return RequestType.Command;
-
-    throw new Exception("That's not supposed to be there!");
 }
 
 private Type ProvideGenericControllerType(Type requestType)
