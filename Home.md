@@ -8,18 +8,18 @@ Add NuGet package to your ASP.NET Core project first:
 
 `//TODO: Add nuget install command`
 
-All configuration happens in your `Startup.ConfigureServices(IServiceCollection services)` method:
+All configuration happens in your `Startup.ConfigureServices(IServiceCollection services)` method, which, let assume, by default looks like this:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
 {
-    services.AddMediatR();
+    services.AddMediatR(); //Registers IMediator, ServiceFactory, and request handlers
 
     services.AddMvc();
 }
 ```
 
-To add generic controller, from which all concrete controllers for all MediatR requests will be constructed,
+To add generic controller to ASP.NET Core, from which all concrete controllers for all MediatR requests will be constructed,
 use `IMvcBuilder.AddMediatrMvcGenericController()` method:
 
 ```csharp
@@ -31,7 +31,7 @@ public void ConfigureServices(IServiceCollection services)
 }
 ```
 
-Note that you pass `services` to `AddMediatrMvcGenericController()`, it is because MediatR.Extensions.Microsoft.AspNetCore.Mvc relies on you to register all necessary RequestHandlers first. It then takes every service of type IRequestHandler<,> from `IServiceCollection` and registers dedicated controller in ASP.NET Core ApplicationPartManager for it.
+Note that you pass `services` to `AddMediatrMvcGenericController()`, that is because MediatR.Extensions.Microsoft.AspNetCore.Mvc relies on you to register all necessary RequestHandlers first. It then takes every service of type `IRequestHandler<,>` from `IServiceCollection` and registers dedicated controller in ASP.NET Core ApplicationPartManager for it.
 
 The second thing you need to do is to register the default MediatR Mvc convention, which will give somewhat acceptable endpoint Urls, with an `MvcOptions.AddMediatrMvcConvention()` call:
 
