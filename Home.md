@@ -6,7 +6,7 @@ Easily configurable, it wraps each MediatR request in a generic controller and p
 
 Add NuGet package to your ASP.NET Core project first:
 
-`//TODO: Add nuget install command`
+`Install-Package MediatR.Extensions.Microsoft.AspNetCore.Mvc`
 
 All configuration happens in your `Startup.ConfigureServices(IServiceCollection services)` method, which, let assume, by default looks like this:
 
