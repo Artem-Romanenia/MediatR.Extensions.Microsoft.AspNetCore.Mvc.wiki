@@ -1,6 +1,6 @@
 **MediatR.Extensions.Microsoft.AspNetCore.Mvc** is the extension that marries MediatR to ASP.NET Core in a way that keeps MediatR totally agnostic of how it is being used.
 
-Easily configurable, it wraps each MediatR request in a constructed generic controller and provides several flexibility points.
+Easily configurable, it wraps each MediatR request in a generic controller and provides numerous extension points.
 
 # Getting Started
 
@@ -48,19 +48,23 @@ Given that you're using default ASP.NET Core route, and one of your requests is 
 
 # Controller Name
 
-If you don't want your controllers to be named directly after requests they wrap, you can pass `provideControllerName` callback to `MvcOptions.AddMediatrMvcConvention()` call:
+If you don't want your controllers to be named directly after requests they wrap, you can inherit from `Convention` class and override `ProvideControllerName` method:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
 {
     services.AddMediatR();
 
-    services.AddMvc(o => o.AddMediatrMvcConvention(ProvideControllerName)).AddMediatrMvcGenericController(services);
+    services.AddMvc(o => o.AddMediatrMvcConvention(new GenericApiConvention()))
+        .AddMediatrMvcGenericController(services);
 }
 
-private string ProvideControllerName(Type requestType)
+public class GenericApiConvention : Convention
 {
-    return requestType.Name.Replace("Request", string.Empty);
+    protected override string ProvideControllerName(Type requestType)
+    {
+        return requestType.Name.Replace("Request", string.Empty);
+    }
 }
 ```
 
@@ -68,27 +72,30 @@ private string ProvideControllerName(Type requestType)
 
 Exposing your set of MediatR requests to Web, it's natural to want to constraint Queries to `GET`, and Commands to `POST` http requests.
 
-With MediatR.Extensions.Microsoft.AspNetCore.Mvc it can be done by providing `classifyRequestType` callback to `MvcOptions.AddMediatrMvcConvention()` call.
+With MediatR.Extensions.Microsoft.AspNetCore.Mvc it can be done by inheriting from `Convention` class and overriding `ClassifyRequestType` method.
 
-This callback accepts `Type` of MediatR request and returns `RequestType` enum value. The classification, for example, can be done based on request naming convention, request namespace, or intermediate interfaces or classes in your request class hierarchy:
+This method accepts `Type` of MediatR request and returns `RequestType` enum value. The classification, for example, can be done based on request naming convention, request namespace, or intermediate interfaces or classes in your request class hierarchy:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
 {
     services.AddMediatR();
 
-    services.AddMvc(o => o.AddMediatrMvcConvention(ClassifyRequestType))
-        .AddMediatrMvcGenericController(services));
+    services.AddMvc(o => o.AddMediatrMvcConvention(new GenericApiConvention()))
+        .AddMediatrMvcGenericController(services);
 }
 
-private RequestType ClassifyRequestType(Type requestType)
+public class GenericApiConvention : Convention
 {
-    if (requestType.Namespace.EndsWith("Queries"))
-        return RequestType.Query;
-    else if (requestType.Namespace.EndsWith("Commands"))
-        return RequestType.Command;
+    protected override RequestType? ClassifyRequestType(Type requestType)
+    {
+        if (requestType.Namespace.EndsWith("Queries"))
+            return RequestType.Query;
+        else if (requestType.Namespace.EndsWith("Commands"))
+            return RequestType.Command;
 
-    throw new Exception("That's not supposed to be there!");
+        throw new Exception("Unrecognized MediatR request.");
+    }
 }
 ```
 
