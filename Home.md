@@ -44,7 +44,7 @@ public void ConfigureServices(IServiceCollection services)
 }
 ```
 
-Given that you're using default ASP.NET Core route, and one of your requests is called GetTopTenBooks, your default url to this request endpoint will be `http://[baseurl]/GetTopTenBooks`
+Given that you're using default ASP.NET Core route, and one of your requests is called GetTopTenBooksRequest, your default url to this request endpoint will be `http://[baseurl]/GetTopTenBooksRequest`
 
 # Controller Name
 
@@ -68,6 +68,8 @@ public class GenericApiConvention : Convention
 }
 ```
 
+Given that you're using default ASP.NET Core route, and one of your requests is called GetTopTenBooksRequest, url to this request endpoint will be `http://[baseurl]/GetTopTenBooks` in this case.
+
 # Http Method Constraints
 
 Exposing your set of MediatR requests to Web, it's natural to want to constraint Queries to `GET`, and Commands to `POST` http requests.
@@ -90,11 +92,11 @@ public class GenericApiConvention : Convention
     protected override RequestType? ClassifyRequestType(Type requestType)
     {
         if (requestType.Namespace.EndsWith("Queries"))
-            return RequestType.Query;
+            return RequestType.Query; //GET
         else if (requestType.Namespace.EndsWith("Commands"))
-            return RequestType.Command;
+            return RequestType.Command; //POST
 
-        throw new Exception("Unrecognized MediatR request.");
+        return null; //Http Method constraints will not be applied
     }
 }
 ```
@@ -207,7 +209,7 @@ public IActionResult CustomAction(GetTopTenBooksRequest request)
 * You have a 'traditional' controller, which has an action decorated with `HandlesRequestAttribute`
 
 ```csharp
-[HandlesRequest(typeof(GetTopTenBooks))]
+[HandlesRequest(typeof(GetTopTenBooksRequest))]
 public IActionResult CustomAction()
 {
     return new EmptyResult();
