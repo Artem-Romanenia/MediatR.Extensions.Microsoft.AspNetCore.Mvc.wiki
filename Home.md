@@ -4,7 +4,7 @@ Easily configurable, it wraps each MediatR request in a generic controller and p
 
 # Getting Started
 
-Add NuGet package to your ASP.NET Core project first:
+Add [NuGet package](https://www.nuget.org/packages/MediatR.Extensions.Microsoft.AspNetCore.Mvc) to your ASP.NET Core project first:
 
 `Install-Package MediatR.Extensions.Microsoft.AspNetCore.Mvc`
 
