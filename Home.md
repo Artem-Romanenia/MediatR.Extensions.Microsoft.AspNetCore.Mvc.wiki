@@ -189,3 +189,64 @@ private Type ProvideGenericControllerType(Type requestType)
     throw new Exception("That's not supposed to be there!");
 }
 ```
+
+# Manually handled requests discovery
+
+If among all of your requests there is a couple that you want to handle in manually created controller/action, and therefor you don't want it to be exposed to web by MediatR.Extensions.Microsoft.AspNetCore.Mvc, those requests can be automatically discovered and ignored.
+MediatR.Extensions.Microsoft.AspNetCore.Mvc will skip generic controller construction for a certain request if:
+
+* You have a 'traditional' controller, which has an action that accepts `IRequest<TResponse>` object as a parameter.
+
+```csharp
+public IActionResult CustomAction(GetTopTenBooksRequest request)
+{
+    return new EmptyResult();
+}
+```
+
+* You have a 'traditional' controller, which has an action decorated with `HandlesRequestAttribute`
+
+```csharp
+[HandlesRequest(typeof(GetTopTenBooks))]
+public IActionResult CustomAction()
+{
+    return new EmptyResult();
+}
+```
+
+* If your case isn't covered by default behavior, you can inherit from `GenericControllerFeatureProvider` class and override `ShouldSkip` method:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc(o => o.AddMediatrMvcConvention())
+        .AddMediatrMvcGenericController(new GenericApiControllerFeatureProvider(services));
+}
+
+public class GenericApiControllerFeatureProvider: GenericControllerFeatureProvider
+{
+    public GenericApiControllerFeatureProvider(IServiceCollection services) : base(services)
+    { }
+
+    protected override bool ShouldSkip(Type requestType)
+    {
+        return requestType.Namespace.EndsWith("SpecialRequests");
+    }
+}
+```
+
+# Disable manually handled requests discovery
+
+Handled request discovery is on by default. To disable it you have to pass `applySettings` callback to `IMvcBuilder.AddMediatrMvcGenericController()` call:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc(o => o.AddMediatrMvcConvention())
+        .AddMediatrMvcGenericController(services, settings => settings.DisableHandledRequestDiscovery());
+}
+```
