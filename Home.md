@@ -1,4 +1,4 @@
-**MediatR.Extensions.Microsoft.AspNetCore.Mvc** is the extension that marries MediatR to ASP.NET Core in a way that keeps MediatR totally agnostic of how it is being used.
+**MediatR.Extensions.Microsoft.AspNetCore.Mvc** is the extension that marries MediatR to ASP.NET Core in a way that keeps MediatR totally agnostic of how it is being used, while providing you with tools to shorten the amount of repetitive Mvc controller-related code to a minimun.
 
 Easily configurable, it wraps each MediatR request in a generic controller and provides numerous extension points.
 
@@ -8,7 +8,7 @@ Add [NuGet package](https://www.nuget.org/packages/MediatR.Extensions.Microsoft.
 
 `Install-Package MediatR.Extensions.Microsoft.AspNetCore.Mvc`
 
-All configuration happens in your `Startup.ConfigureServices(IServiceCollection services)` method, which, let assume, by default looks like this:
+All configuration happens in your `Startup.ConfigureServices(IServiceCollection services)` method, which, let assume, initially looks like this:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
@@ -31,7 +31,7 @@ public void ConfigureServices(IServiceCollection services)
 }
 ```
 
-Note that you pass `services` to `AddMediatrMvcGenericController()`, that is because MediatR.Extensions.Microsoft.AspNetCore.Mvc relies on you to register all necessary RequestHandlers first. It then takes every service of type `IRequestHandler<,>` from `IServiceCollection` and registers dedicated controller in ASP.NET Core ApplicationPartManager for it.
+Note that you pass `services` to `AddMediatrMvcGenericController()`, that is because MediatR.Extensions.Microsoft.AspNetCore.Mvc relies on you to register all necessary RequestHandlers first. It then takes every service of type `IRequestHandler<,>` or `IRequestHandler<>` from `IServiceCollection` and registers dedicated controller in ASP.NET Core ApplicationPartManager for it's request.
 
 The second thing you need to do is to register the default MediatR Mvc convention, which will give somewhat acceptable endpoint Urls, with an `MvcOptions.AddMediatrMvcConvention()` call:
 
@@ -48,7 +48,7 @@ Given that you're using default ASP.NET Core route, and one of your requests is 
 
 # Controller Name
 
-If you don't want your controllers to be named directly after requests they wrap, you can inherit from `Convention` class and override `ProvideControllerName` method:
+If you don't want your controllers to be named directly after requests they wrap, you can inherit from `MediatrMvcConvention` class and override `ProvideControllerName` method:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
@@ -59,7 +59,7 @@ public void ConfigureServices(IServiceCollection services)
         .AddMediatrMvcGenericController(services);
 }
 
-public class GenericApiConvention : Convention
+public class GenericApiConvention : MediatrMvcConvention
 {
     protected override string ProvideControllerName(Type requestType)
     {
@@ -70,11 +70,67 @@ public class GenericApiConvention : Convention
 
 Given that you're using default ASP.NET Core route, and one of your requests is called GetTopTenBooksRequest, url to this request endpoint will be `http://[baseurl]/GetTopTenBooks` in this case.
 
+# Action Name
+
+Default action name in generic Mediatr Mvc controller is `Index`. If you want it named differently, you can inherit from `MediatrMvcConvention` and override `ProvideActionName` method. Let consider following example:
+
+```csharp
+namespace Test.EntityA
+{
+    public class GetById : IRequest<IList<EntityAModel>> { ... }
+    public class Create : IRequest<int>{ ... }
+    public class Edit: IRequest { ... }
+    public class Delete: IRequest { ... }
+}
+```
+
+If you had tradional mvc controller, it would look something like this:
+
+```csharp
+public class EntityAController : Controller
+{
+    private IMediator _mediator;
+
+    public EntityAController(IMediator mediator) { _mediator = mediator; }
+
+    public IActionResult GetById(GetById request)
+        => Json(await _mediator.Send(request));
+
+    public IActionResult Create(Create request)
+        => Json(await _mediator.Send(request));
+
+    public IActionResult Edit(Edit request)
+        => Json(await _mediator.Send(request));
+
+    public IActionResult Delete(Delete request)
+        => Json(await _mediator.Send(request));
+}
+```
+
+With Mediatr Mvc, what you have to do is to use following convention:
+
+```csharp
+public class GenericApiConvention : MediatrMvcConvention
+{
+    protected override string ProvideControllerName(Type requestType)
+    {
+        return requestType.Namespace.Split('.').Last(); //Returns EntityA
+    }
+
+    protected override string ProvideActionName(Type requestType, MethodInfo action)
+    {
+        return requestType.Name; //Returns GetById, Create, Edit, Delete
+    }
+}
+```
+
+Mediatr Mvc will create four generic controllers named `EntityA`, and each will have action named after corresponding request. From Web API point of view, it will be indistinguishable from previous example.
+
 # Http Method Constraints
 
 Exposing your set of MediatR requests to Web, it's natural to want to constraint Queries to `GET`, and Commands to `POST` http requests.
 
-With MediatR.Extensions.Microsoft.AspNetCore.Mvc it can be done by inheriting from `Convention` class and overriding `ClassifyRequestType` method.
+With MediatR.Extensions.Microsoft.AspNetCore.Mvc it can be done by inheriting from `MediatrMvcConvention` class and overriding `ClassifyRequestType` method.
 
 This method accepts `Type` of MediatR request and returns `RequestType` enum value. The classification, for example, can be done based on request naming convention, request namespace, or intermediate interfaces or classes in your request class hierarchy:
 
@@ -87,7 +143,7 @@ public void ConfigureServices(IServiceCollection services)
         .AddMediatrMvcGenericController(services);
 }
 
-public class GenericApiConvention : Convention
+public class GenericApiConvention : MediatrMvcConvention
 {
     protected override RequestType? ClassifyRequestType(Type requestType)
     {
@@ -192,6 +248,34 @@ private Type ProvideGenericControllerType(Type requestType)
 }
 ```
 
+Another option is to inherit from `MediatrMvcFeatureProvider` and override `ProvideGenericControllerType` method:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddMediatR();
+
+    services.AddMvc(o => o.AddMediatrMvcConvention())
+        .AddMediatrMvcGenericController(new GenericApiControllerFeatureProvider(services));
+}
+
+public class GenericApiControllerFeatureProvider : MediatrMvcFeatureProvider
+{
+    public GenericApiControllerFeatureProvider(IServiceCollection services) : base(services)
+    { }
+
+    protected override Type ProvideGenericControllerType(Type requestType)
+    {
+        if (requestType.Namespace.EndsWith("Queries"))
+            return typeof(GenericApiGetController<,>);
+        else if (requestType.Namespace.EndsWith("Commands"))
+            return typeof(GenericApiPostController<,>);
+
+        throw new Exception("That's not supposed to be there!");
+    }
+}
+```
+
 # Manually handled requests discovery
 
 If among all of your requests there is a couple that you want to handle in manually created controller/action, and therefor you don't want it to be exposed to web by MediatR.Extensions.Microsoft.AspNetCore.Mvc, those requests can be automatically discovered and ignored.
@@ -216,7 +300,7 @@ public IActionResult CustomAction()
 }
 ```
 
-* If your case isn't covered by default behavior, you can inherit from `GenericControllerFeatureProvider` class and override `ShouldSkip` method:
+* If your case isn't covered by default behavior, you can inherit from `MediatrMvcFeatureProvider` class and override `ShouldSkip` method:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
@@ -227,7 +311,7 @@ public void ConfigureServices(IServiceCollection services)
         .AddMediatrMvcGenericController(new GenericApiControllerFeatureProvider(services));
 }
 
-public class GenericApiControllerFeatureProvider: GenericControllerFeatureProvider
+public class GenericApiControllerFeatureProvider : MediatrMvcFeatureProvider
 {
     public GenericApiControllerFeatureProvider(IServiceCollection services) : base(services)
     { }
