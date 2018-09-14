@@ -2,6 +2,8 @@
 
 Easily configurable, it wraps each MediatR request in a generic controller and provides numerous extension points.
 
+If you want to see an application of this extension in more or less real life example, go [here](https://github.com/Artem-Romanenia/ContosoUniversityDotNetCore/tree/mediatr-mvc-extension).
+
 # Getting Started
 
 Add [NuGet package](https://www.nuget.org/packages/MediatR.Extensions.Microsoft.AspNetCore.Mvc) to your ASP.NET Core project first:
